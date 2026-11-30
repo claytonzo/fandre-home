@@ -97,6 +97,34 @@ tr:last-child td{border-bottom:none}
 .task .ask{margin-top:.6rem;font-size:.86rem;color:var(--dim);padding-left:.85rem;border-left:2px solid rgba(201,168,76,.32);line-height:1.7}
 .task .ask b{color:var(--gold-l);font-weight:600}
 
+/* ── the way back to the tree ──
+   Stamped onto each entry by tools/link_research.py: the people this entry
+   is actually about, each a link into the tree. */
+.in-tree{
+  margin-top:.7rem;padding-top:.55rem;border-top:1px solid rgba(255,255,255,.07);
+  font-size:.78rem;color:var(--dim);line-height:1.8
+}
+.in-tree a{color:var(--gold-l);text-decoration:none;border-bottom:1px solid rgba(201,168,76,.3)}
+.in-tree a:hover{border-bottom-color:var(--gold)}
+
+/* ── arriving from the tree ──
+   A link from a person lands on one entry; say which one it landed on,
+   then get out of the way. The anchor span is a zero-height marker placed
+   above each section heading, offset so the sticky bar does not cover it. */
+.anchor{display:block;height:0;scroll-margin-top:5rem}
+.task,tbody tr{scroll-margin-top:5rem}
+.task.landed,tbody tr.landed{
+  animation:land 2.8s ease-out;
+  border-radius:8px;
+}
+@keyframes land{
+  0%,55%{background:rgba(201,168,76,.15);box-shadow:0 0 0 1px rgba(201,168,76,.4)}
+  100%{background:transparent;box-shadow:0 0 0 1px transparent}
+}
+@media (prefers-reduced-motion:reduce){
+  .task.landed,tbody tr.landed{animation:none;background:rgba(201,168,76,.12)}
+}
+
 .repos{display:grid;grid-template-columns:repeat(auto-fit,minmax(288px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
 .repos > div{background:#0d0b08;padding:1.1rem 1.2rem;display:grid;gap:.5rem;align-content:start}
 .repos .tag{font-size:.6rem;letter-spacing:.14em;text-transform:uppercase;color:var(--dimmer)}

@@ -3,12 +3,20 @@
 
    The pedigree view answers "who were this person's parents?". It is the right
    shape for that question and the wrong shape for every other one, because it
-   can only ever hold a dozen people on screen at once. These three views each
-   take the whole file — all 1,007 people — and answer a different question:
+   can only ever hold a dozen people on screen at once. These two views each
+   take the whole file and answer a different question:
 
      FAN       every ancestor of one person, in one wheel
      TIMELINE  when everybody lived, against each other
-     COSMOS    the entire family at once, arranged by time
+
+   There was a third, COSMOS, placing all 1,007 people as dots at a radius set
+   by year of birth. 525 people here have a birth year; the other 469 dots sat
+   at a year interpolated from relatives — six passes, each reading estimates
+   the last one invented — drawn in the same ink as the real ones, inside
+   labelled 50-year rings, under a caption reading "distance from centre is the
+   year of birth". It was the one surface that showed guesses as records, so it
+   is gone. Timeline is untouched: it takes only people with a real birth year
+   (`if (!p.b?.y) continue`) and marks an estimated death end.
 
    tree.js owns the data and the passphrase; it hands this module a context
    object and nothing else. Nothing here decrypts anything.
@@ -40,30 +48,6 @@ window.FandreViews = (function () {
     const [r, g, b] = hexToRgb(hex);
     return `rgb(${Math.round(r + (243 - r) * a)},${Math.round(g + (239 - g) * a)},${Math.round(b + (230 - b) * a)})`;
   };
-
-  /* ── the year each person belongs to ──────────────────────────────────────
-     Birth year where there is one. Where there is not, estimate from the
-     nearest relative rather than dropping the person: a tree with a third of
-     its people missing is a misleading picture of a family. Estimates are
-     never shown as dates, only used to place a dot. */
-  function yearIndex(people) {
-    const year = new Map();
-    for (const [id, p] of people) if (p.b?.y) year.set(id, p.b.y);
-    for (let pass = 0; pass < 6; pass++) {
-      let filled = 0;
-      for (const [id, p] of people) {
-        if (year.has(id)) continue;
-        const from = [];
-        for (const q of p.parents) if (year.has(q)) from.push(year.get(q) + 28);
-        for (const q of p.kids)    if (year.has(q)) from.push(year.get(q) - 28);
-        for (const q of p.spouses) if (year.has(q)) from.push(year.get(q));
-        if (p.d?.y) from.push(p.d.y - 68);
-        if (from.length) { year.set(id, Math.round(from.reduce((a, b) => a + b) / from.length)); filled++; }
-      }
-      if (!filled) break;
-    }
-    return year;
-  }
 
   /* ═══════════════════════════  FAN  ═══════════════════════════════════════
      A classic genealogical fan: the person at the centre, their two parents in
@@ -459,203 +443,7 @@ window.FandreViews = (function () {
     leave() { this.hoverId = null; hideTip(); },
   };
 
-  /* ═══════════════════════════  COSMOS  ════════════════════════════════════
-     All 1,007 people at once. Distance from the centre is the year a person
-     was born, so the family literally expands outward through time; the angle
-     is inherited from a parent with a small offset, which makes each branch
-     fall into its own arm. Nobody placed it by hand — the shape is what the
-     dates and the parent links do on their own. */
-  const Cosmos = {
-    id: 'cosmos',
-    label: 'Cosmos',
-    pts: null, links: null, hoverId: null, t0: 0, spin: 0, showCross: false,
-
-    build() {
-      const { people, DATA, colourOf } = ctx;
-      const year = yearIndex(people);
-      const years = [...year.values()];
-      const minY = Math.min(...years), maxY = Math.max(...years);
-
-      // Angle: a root ray per founding surname, then inherited downward.
-      const angle = new Map();
-      const roots = [...people.values()].filter(p => !p.parents.length);
-      roots.sort((a, b) => (year.get(a.i) ?? 9e3) - (year.get(b.i) ?? 9e3));
-      roots.forEach((p, i) => {
-        // Golden-angle spacing keeps founders from clumping.
-        angle.set(p.i, (i * 2.39996) % TAU);
-      });
-      // Breadth-first so a child always has its parent's angle to work from.
-      const spine = new Map();
-      const queue = roots.map(p => p.i);
-      const seen = new Set(queue);
-      while (queue.length) {
-        const id = queue.shift();
-        const base = angle.get(id) ?? 0;
-        const kids = [...new Set(people.get(id).kids)];
-        kids.forEach((k, i) => {
-          if (!angle.has(k)) {
-            const spread = 0.30 / Math.sqrt(1 + (year.get(k) ?? minY) - minY);
-            angle.set(k, base + (i - (kids.length - 1) / 2) * spread + (Math.sin(k * 12.9898) * 0.05));
-            spine.set(k, id);   // the parent this child's angle came from
-          }
-          if (!seen.has(k)) { seen.add(k); queue.push(k); }
-        });
-      }
-      for (const [id] of people) if (!angle.has(id)) angle.set(id, (id * 2.39996) % TAU);
-
-      this.pts = [];
-      const index = new Map();
-      for (const [id, p] of people) {
-        const y = year.get(id) ?? minY;
-        const rn = (y - minY) / Math.max(1, maxY - minY);
-        const pt = {
-          id, p, a: angle.get(id), rn,
-          col: colourOf(p),
-          mag: 1 + Math.min(3, (p.kids?.length || 0) * 0.42),
-          twinkle: Math.random() * TAU,
-          known: !!p.b?.y,
-        };
-        index.set(id, pt);
-        this.pts.push(pt);
-      }
-      this.links = [];
-      for (const [id, p] of people)
-        for (const k of new Set(p.kids)) {
-          const a = index.get(id), b = index.get(k);
-          if (a && b) this.links.push([a, b, spine.get(k) === id]);
-        }
-      // Draw the branch-crossing links first so the arms sit on top of them.
-      this.links.sort((l, m) => (l[2] ? 1 : 0) - (m[2] ? 1 : 0));
-      this.index = index;
-      this.minY = minY; this.maxY = maxY;
-      this.t0 = performance.now();
-    },
-
-    geometry() {
-      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
-      return { w, h, cx: w / 2, cy: h / 2, R: Math.min(w, h) * 0.455 };
-    },
-
-    place(pt, g, spin) {
-      const a = pt.a + spin;
-      const r = g.R * (0.10 + 0.90 * pt.rn);
-      return { x: g.cx + Math.cos(a) * r, y: g.cy + Math.sin(a) * r };
-    },
-
-    hit(mx, my) {
-      const g = this.geometry();
-      let best = null, bd = 13 * 13;
-      for (const pt of this.pts) {
-        const { x, y } = this.place(pt, g, this.spin);
-        const d = (x - mx) ** 2 + (y - my) ** 2;
-        if (d < bd) { bd = d; best = pt; }
-      }
-      return best;
-    },
-
-    // The chain from a person back to the file's root, for highlighting.
-    lineage(id) {
-      const { people } = ctx;
-      const chain = new Set([id]);
-      let cur = id, guard = 0;
-      while (guard++ < 40) {
-        const p = people.get(cur);
-        if (!p || !p.parents.length) break;
-        cur = p.parents[0];
-        chain.add(cur);
-      }
-      return chain;
-    },
-
-    draw(now) {
-      const g = this.geometry();
-      const t = reduced ? 1 : ease(clamp((now - this.t0) / 1600, 0, 1));
-      if (!reduced) this.spin = (now - this.t0) / 1000 * 0.0075;
-      cv.clearRect(0, 0, g.w, g.h);
-
-      const chain = this.hoverId ? this.lineage(this.hoverId) : null;
-
-      /* century rings, so the radius means something */
-      cv.textAlign = 'center'; cv.textBaseline = 'middle';
-      for (let y = Math.ceil(this.minY / 50) * 50; y <= this.maxY; y += 50) {
-        const rn = (y - this.minY) / Math.max(1, this.maxY - this.minY);
-        const r = g.R * (0.10 + 0.90 * rn) * t;
-        cv.beginPath(); cv.arc(g.cx, g.cy, r, 0, TAU);
-        cv.strokeStyle = y % 100 === 0 ? 'rgba(255,255,255,.075)' : 'rgba(255,255,255,.032)';
-        cv.lineWidth = 1; cv.stroke();
-        if (y % 100 === 0) {
-          cv.fillStyle = 'rgba(232,201,122,.30)';
-          cv.font = '500 9px Inter, system-ui, sans-serif';
-          cv.fillText(String(y), g.cx, g.cy - r);
-        }
-      }
-
-      /* parent → child threads, interpolated in POLAR space -------------------
-         A straight line between two points on a disc cuts across the middle,
-         and a thousand of those is a hairball. Walking the angle and the
-         radius separately — the short way round — makes every thread a spiral
-         segment that stays inside its own arm. */
-      const radiusOf = pt => g.R * (0.10 + 0.90 * pt.rn) * t;
-      for (const [a, b, isSpine] of this.links) {
-        const lit = chain && chain.has(a.id) && chain.has(b.id);
-        if (!lit && !isSpine && !this.showCross) continue;
-        const r0 = radiusOf(a), r1 = radiusOf(b);
-        let a0 = a.a + this.spin, a1 = b.a + this.spin;
-        let d = a1 - a0;
-        while (d > Math.PI) d -= TAU;
-        while (d < -Math.PI) d += TAU;
-        cv.beginPath();
-        const STEPS = 10;
-        for (let i = 0; i <= STEPS; i++) {
-          const u = i / STEPS;
-          const aa = a0 + d * u, rr = r0 + (r1 - r0) * u;
-          const x = g.cx + Math.cos(aa) * rr, y = g.cy + Math.sin(aa) * rr;
-          i ? cv.lineTo(x, y) : cv.moveTo(x, y);
-        }
-        cv.strokeStyle = lit ? 'rgba(232,201,122,.9)'
-                       : isSpine ? rgba(a.col, .22) : rgba(a.col, .07);
-        cv.lineWidth = lit ? 1.8 : 1;
-        cv.stroke();
-      }
-
-      /* the people */
-      for (const pt of this.pts) {
-        const { x, y } = this.place(pt, g, this.spin);
-        const px = g.cx + (x - g.cx) * t, py = g.cy + (y - g.cy) * t;
-        const lit = chain ? chain.has(pt.id) : false;
-        const tw = reduced ? 1 : 0.78 + 0.22 * Math.sin(now / 900 + pt.twinkle);
-        let r = pt.mag * (lit ? 2.1 : 1) * tw;
-        if (!pt.known) r *= 0.72;
-        cv.beginPath(); cv.arc(px, py, r, 0, TAU);
-        cv.fillStyle = lit ? '#f6e6b4' : (pt.known ? mix(pt.col, .25) : rgba(pt.col, .5));
-        if (lit || pt.mag > 2.2) { cv.shadowColor = lit ? 'rgba(232,201,122,.95)' : rgba(pt.col, .8); cv.shadowBlur = lit ? 18 : 9; }
-        cv.fill(); cv.shadowBlur = 0;
-        if (pt.id === this.hoverId) {
-          cv.beginPath(); cv.arc(px, py, r + 6, 0, TAU);
-          cv.strokeStyle = 'rgba(232,201,122,.9)'; cv.lineWidth = 1.4; cv.stroke();
-        }
-      }
-
-      cv.fillStyle = 'rgba(255,255,255,.5)';
-      cv.font = '500 11px Inter, system-ui, sans-serif';
-      cv.textAlign = 'left'; cv.textBaseline = 'top';
-      cv.fillText(`${this.pts.length} people · centre ${this.minY} · rim ${this.maxY}`, 10, 14);
-      cv.fillStyle = 'rgba(201,168,76,.55)';
-      cv.fillText('distance from centre is the year of birth', 10, 30);
-    },
-
-    enter() { if (!this.pts) this.build(); this.t0 = performance.now(); },
-    move(mx, my) {
-      const pt = this.hit(mx, my);
-      this.hoverId = pt ? pt.id : null;
-      if (pt) showTip(pt.id, mx, my); else hideTip();
-      return !!pt;
-    },
-    click(mx, my) { const pt = this.hit(mx, my); if (pt) { ctx.showPanel(pt.id); ctx.setFocus(pt.id); } },
-    leave() { this.hoverId = null; hideTip(); },
-  };
-
-  const VIEWS = { fan: Fan, timeline: Timeline, cosmos: Cosmos };
+  const VIEWS = { fan: Fan, timeline: Timeline };
 
   /* ── shared chrome ────────────────────────────────────────────────────── */
   function showTip(id, mx, my) {
@@ -736,7 +524,6 @@ window.FandreViews = (function () {
       ['tree', 'Tree', 'One person, their ancestors and their children'],
       ['fan', 'Fan', 'Every ancestor of one person, in a single wheel'],
       ['timeline', 'Timeline', 'Every life in the file, against each other'],
-      ['cosmos', 'Cosmos', 'The whole family at once, arranged by year of birth'],
     ].map(([m, label, title]) =>
       `<button class="vmode" data-mode="${m}" title="${title}" aria-pressed="${m === 'tree'}">${label}</button>`
     ).join('');
@@ -762,7 +549,7 @@ window.FandreViews = (function () {
 
     addEventListener('keydown', e => {
       if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
-      const keys = { 1: 'tree', 2: 'fan', 3: 'timeline', 4: 'cosmos' };
+      const keys = { 1: 'tree', 2: 'fan', 3: 'timeline' };
       if (keys[e.key]) { e.preventDefault(); setMode(keys[e.key]); }
       else if (e.key === 'Escape' && mode !== 'tree') setMode('tree');
     });

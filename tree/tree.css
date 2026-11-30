@@ -7,8 +7,13 @@
   --dark:   #080604;
   --slate:  #1A1A2E;
   --ink:    #f3efe6;
-  --dim:    rgba(255,255,255,0.45);
-  --dimmer: rgba(255,255,255,0.22);
+  /* Contrast floor. These two carry nearly every small label here — field
+     names, the birth years that tell 86 Fandres apart, section headings.
+     Measured on this ground they were 4.4:1 and 1.9:1; WCAG AA asks 4.5:1,
+     and the readers are largely older relatives on phones. 0.62 and 0.52
+     measure about 7.5:1 and 5.6:1 and still read as quiet. */
+  --dim:    rgba(255,255,255,0.62);
+  --dimmer: rgba(255,255,255,0.52);
   --line:   rgba(255,255,255,0.09);
   --panel:  rgba(13,11,9,0.97);
   --row:    150px;   /* vertical distance between generations */
@@ -171,7 +176,7 @@ a.ghost { text-decoration: none; display: inline-flex; align-items: center; }
 .hint {
   position: absolute; bottom: 1rem; left: 50%; transform: translateX(-50%);
   font-size: .68rem; letter-spacing: .14em; text-transform: uppercase;
-  color: rgba(255,255,255,.18); pointer-events: none;
+  color: var(--dimmer); pointer-events: none;   /* was .18 — 1.6:1, unreadable */
   transition: opacity .6s;
 }
 .hint.gone { opacity: 0; }
@@ -204,6 +209,9 @@ a.ghost { text-decoration: none; display: inline-flex; align-items: center; }
   font-variant-numeric: tabular-nums;
 }
 .node .halo { fill: none; stroke: var(--gold); stroke-width: 2; opacity: 0; }
+/* Someone the research worklist has an entry about. */
+.node .res-dot { fill: var(--gold); opacity: .62; }
+.node:hover .res-dot, .node.focus .res-dot { opacity: 1; }
 
 /* Faces decrypt asynchronously; the monogram holds the spot until one lands. */
 .node .face {
@@ -293,6 +301,112 @@ a.ghost { text-decoration: none; display: inline-flex; align-items: center; }
 }
 .chip:hover { background: rgba(201,168,76,.12); border-color: rgba(201,168,76,.45); transform: translateY(-1px); }
 .chip .cy { color: var(--dimmer); font-size: .72rem; margin-left: .3rem; font-variant-numeric: tabular-nums; }
+
+/* ── where the reader fits ──
+   Sits directly under the name, because "how am I related to this person"
+   is the question every visitor arrives with. */
+.p-rel {
+  margin-top: .9rem; padding: .7rem .8rem; border-radius: 10px;
+  background: rgba(201,168,76,.08); border: 1px solid rgba(201,168,76,.26);
+}
+.p-rel-word {
+  font-size: .9rem; color: var(--gold-l); letter-spacing: .02em;
+  text-transform: lowercase; font-weight: 500;
+}
+.p-rel.is-self { background: rgba(255,255,255,.04); border-color: var(--line); }
+.p-rel.is-self .p-rel-word { color: var(--dim); }
+.p-rel.is-none { background: rgba(255,255,255,.03); border-color: var(--line); }
+.p-rel.is-none .p-rel-word { color: var(--dim); }
+.p-chain {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .3rem;
+  margin-top: .5rem; font-size: .72rem; line-height: 1.5;
+}
+.p-chain i { color: var(--dimmer); font-style: normal; }
+.p-chain-step {
+  cursor: pointer; color: var(--dim); border-bottom: 1px dotted transparent;
+  transition: color .18s, border-color .18s;
+}
+.p-chain-step:hover { color: var(--ink); border-bottom-color: var(--dimmer); }
+.p-chain-step.is-you { color: var(--gold); }
+.p-chain-note { margin-top: .35rem; font-size: .72rem; color: var(--dimmer); line-height: 1.5; }
+
+/* ── provenance, as a sentence rather than a rating ── */
+.p-cite {
+  display: flex; gap: .4rem; margin-top: .3rem;
+  font-size: .72rem; line-height: 1.5; color: var(--dim);
+}
+.p-cite-mark { color: var(--gold); flex-shrink: 0; font-size: .6rem; line-height: 1.9; }
+.p-cite-detail { display: block; color: var(--dimmer); margin-top: .1rem; }
+.p-place { display: block; color: var(--dimmer); font-size: .78rem; }
+.p-unknown { color: var(--dimmer); font-style: italic; }
+
+/* ── marriages: the date the payload has always carried ── */
+.p-marr { padding: .35rem 0; }
+.p-marr + .p-marr { border-top: 1px solid var(--line); margin-top: .35rem; }
+.p-marr-when {
+  font-size: .78rem; color: var(--ink); margin-top: .3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── what nobody has found ── */
+.p-gaps h3 { color: var(--gold); opacity: .8; }
+.p-gap {
+  font-size: .78rem; line-height: 1.6; color: var(--dim);
+  padding-left: .7rem; border-left: 2px solid rgba(201,168,76,.22); margin-top: .35rem;
+}
+
+/* ── the research log, per person ── */
+.p-research h3 { color: var(--gold); opacity: .85; }
+.p-res {
+  display: flex; gap: .5rem; align-items: flex-start; text-decoration: none;
+  padding: .45rem .55rem; margin-top: .3rem; border-radius: 8px;
+  background: rgba(255,255,255,.035); border: 1px solid var(--line);
+  transition: background .18s, border-color .18s;
+}
+.p-res:hover { background: rgba(201,168,76,.1); border-color: rgba(201,168,76,.34); }
+.p-res-mark {
+  flex-shrink: 0; width: 1.1rem; height: 1.1rem; border-radius: 50%;
+  display: grid; place-items: center; font-size: .66rem; margin-top: .1rem;
+  background: rgba(201,168,76,.16); color: var(--gold-l);
+}
+.p-res-title { display: block; font-size: .8rem; line-height: 1.45; color: var(--ink); }
+.p-res-sec {
+  display: block; font-size: .68rem; color: var(--dimmer); margin-top: .15rem;
+}
+
+/* ── "who are you" ── */
+.whoami-card { max-width: 480px; }
+.whoami-sub em { color: var(--gold); font-style: normal; }
+#whoami-q {
+  width: 100%; margin-top: .4rem; padding: .7rem .85rem; border-radius: 8px;
+  background: rgba(255,255,255,.05); border: 1px solid var(--line);
+  color: var(--ink); font-family: inherit; font-size: .95rem; outline: none;
+}
+#whoami-q:focus { border-color: rgba(201,168,76,.5); background: rgba(255,255,255,.07); }
+#whoami-q::placeholder { color: var(--dimmer); }
+.whoami-results { max-height: 46vh; overflow-y: auto; margin-top: .6rem; }
+.whoami-empty { font-size: .8rem; color: var(--dimmer); padding: .6rem .2rem; }
+.whoami-hit {
+  display: flex; align-items: center; gap: .6rem; width: 100%; cursor: pointer;
+  padding: .5rem .5rem; border-radius: 8px; text-align: left;
+  background: none; border: 1px solid transparent; color: var(--ink);
+  font-family: inherit; transition: background .15s, border-color .15s;
+}
+.whoami-hit:hover, .whoami-hit:focus-visible {
+  background: rgba(201,168,76,.1); border-color: rgba(201,168,76,.32);
+}
+.whoami-hit-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.whoami-hit-name { font-size: .88rem; }
+.whoami-hit-sub {
+  font-size: .72rem; color: var(--dim); margin-top: .1rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.whoami-hit-yr {
+  font-size: .74rem; color: var(--dimmer); flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.whoami-foot { display: flex; gap: .5rem; margin-top: .9rem; }
+.ghost-you.is-set { color: var(--gold); border-color: rgba(201,168,76,.4); }
 
 /* ── legend ── */
 .legend {

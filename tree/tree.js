@@ -129,6 +129,197 @@ function boot(DATA, PASSPHRASE) {
     }
   }
 
+  /* --- marriages, by couple -------------------------------------------
+     The payload has carried a marriage date on every family since the first
+     export and nothing ever read it: 103 dates, 23 places and 16 divorces
+     that no visitor has ever been shown. Index them by the unordered pair so
+     the panel can look one up from two person ids. */
+  const marriages = new Map();
+  const pairKey = (a, b) => a < b ? `${a}:${b}` : `${b}:${a}`;
+  for (const f of fams.values()) {
+    if (f.h === undefined || f.w === undefined) continue;
+    marriages.set(pairKey(f.h, f.w), { ev: f.r || null, divorced: !!f.dv });
+  }
+
+  /* --- who is reading ---------------------------------------------------
+     The tree opened on whoever happened to be record @I1@ in the GEDCOM,
+     so a visiting cousin landed on a stranger. Let the reader say who they
+     are once; everything after that is measured from them. Kept on the
+     device only, next to the passphrase, and never sent anywhere. */
+  const YOU_KEY = 'fandre.tree.you';
+  let youId = null;
+  try {
+    const saved = localStorage.getItem(YOU_KEY);
+    if (saved !== null && people.has(+saved)) youId = +saved;
+  } catch {}
+
+  function setYou(id) {
+    youId = people.has(id) ? id : null;
+    try {
+      if (youId === null) localStorage.removeItem(YOU_KEY);
+      else localStorage.setItem(YOU_KEY, String(youId));
+    } catch {}
+    updateYouButton();
+    if (!panel.hidden && currentPanelId !== null) showPanel(currentPanelId);
+  }
+
+  function updateYouButton() {
+    const btn = $('#btn-you');
+    if (!btn) return;
+    btn.textContent = youId !== null && people.has(youId)
+      ? shortName(people.get(youId)) : 'Who are you?';
+    btn.classList.toggle('is-set', youId !== null);
+  }
+
+  /* ───── how am I related to this person? ──────────────────────────────
+     The one question every visitor arrives with, and the only one none of
+     the views could answer. 903 of the 1,007 people sit in a single
+     connected component, so for nine readers in ten there is a real answer.
+
+     Kinship is the shortest pair of paths up from two people to an ancestor
+     they share: m generations up from you, n from them. Every English
+     kinship word falls out of that pair. */
+
+  // Shortest distance from `id` up to each ancestor, remembering the child we
+  // arrived through so the chain can be replayed downward afterwards.
+  function ancestorDepths(id, cap = 40) {
+    const info = new Map([[id, { d: 0, from: null }]]);
+    let frontier = [id];
+    for (let g = 1; g <= cap && frontier.length; g++) {
+      const next = [];
+      for (const x of frontier) {
+        for (const q of people.get(x)?.parents || []) {
+          if (info.has(q)) continue;          // keep the closest path only
+          info.set(q, { d: g, from: x });
+          next.push(q);
+        }
+      }
+      frontier = next;
+    }
+    return info;
+  }
+
+  // The common ancestor that makes the two of them closest kin.
+  function meetingPoint(aId, bId) {
+    if (aId === bId) return { m: 0, n: 0, via: aId, A: null, B: null };
+    const A = ancestorDepths(aId), B = ancestorDepths(bId);
+    let best = null;
+    for (const [id, a] of A) {
+      const b = B.get(id);
+      if (b === undefined) continue;
+      const total = a.d + b.d;
+      // Closest total first; on a tie prefer the nearer of the two legs, which
+      // is what picks "uncle" over a longer route to the same man.
+      if (!best || total < best.total ||
+          (total === best.total && Math.min(a.d, b.d) < Math.min(best.m, best.n)))
+        best = { m: a.d, n: b.d, via: id, total, A, B };
+    }
+    return best;
+  }
+
+  const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth',
+               'seventh', 'eighth', 'ninth', 'tenth'];
+  const ordinal = n => ORD[n] || `${n}th`;
+  // grandparent, great-grandparent, great-great-grandparent — then stop
+  // stacking the word and count it, because five "greats" is unreadable.
+  const greats = (n, base) =>
+    n <= 2 ? `grand${base}` :
+    n <= 4 ? `${'great-'.repeat(n - 2)}grand${base}` :
+             `${n - 2}× great-grand${base}`;
+
+  function relationshipLabel(m, n, them) {
+    const g = (male, female, neutral) =>
+      them.x === 'M' ? male : them.x === 'F' ? female : neutral;
+
+    if (m === 0 && n === 0) return 'you';
+    // Straight up: they are your ancestor.
+    if (n === 0) return m === 1 ? g('your father', 'your mother', 'your parent')
+                               : `your ${greats(m, g('father', 'mother', 'parent'))}`;
+    // Straight down: they descend from you.
+    if (m === 0) return n === 1 ? g('your son', 'your daughter', 'your child')
+                               : `your ${greats(n, g('son', 'daughter', 'child'))}`;
+    // Siblings share both a parent-level ancestor and nothing closer.
+    if (m === 1 && n === 1) return g('your brother', 'your sister', 'your sibling');
+    // Your parent is their n-generations-up ancestor: niece, nephew, and down.
+    if (m === 1) {
+      const base = g('nephew', 'niece', 'nibling');
+      return n === 2 ? `your ${base}`
+                     : `your ${'great-'.repeat(Math.max(0, n - 3))}grand-${base}`;
+    }
+    // Mirror image: their child line reaches your ancestor — aunt or uncle.
+    if (n === 1) {
+      const base = g('uncle', 'aunt', 'aunt or uncle');
+      return m === 2 ? `your ${base}`
+                     : `your ${'great-'.repeat(Math.max(0, m - 3))}grand-${base}`;
+    }
+    const degree = Math.min(m, n) - 1;
+    const removed = Math.abs(m - n);
+    const cousin = `your ${ordinal(degree)} cousin`;
+    if (!removed) return cousin;
+    return `${cousin}, ${removed === 1 ? 'once' : removed === 2 ? 'twice' : `${removed}×`} removed`;
+  }
+
+  // Replay the walk: you → … → shared ancestor → … → them.
+  function kinChain(meet, youId, themId) {
+    const up = [];
+    for (let x = meet.via; x !== null && x !== undefined; x = meet.A.get(x)?.from) {
+      up.push(x);
+      if (x === youId) break;
+    }
+    up.reverse();                                   // you … shared ancestor
+    const down = [];
+    for (let x = meet.via; x !== null && x !== undefined; x = meet.B.get(x)?.from) {
+      down.push(x);
+      if (x === themId) break;
+    }
+    return [...up, ...down.slice(1)];               // drop the repeated ancestor
+  }
+
+  /* Blood first; failing that, married to someone you are related to —
+     which is how most of the 279 surnames in this file connect at all. */
+  function relationshipTo(youId, themId) {
+    if (youId === null || youId === undefined || !people.has(youId)) return null;
+    if (youId === themId) return { kind: 'self', text: 'this is you', chain: [youId] };
+
+    const direct = marriages.get(pairKey(youId, themId));
+    if (direct) {
+      const them = people.get(themId);
+      const word = direct.divorced
+        ? them.x === 'M' ? 'your former husband' : them.x === 'F' ? 'your former wife' : 'your former spouse'
+        : them.x === 'M' ? 'your husband' : them.x === 'F' ? 'your wife' : 'your spouse';
+      return { kind: 'spouse', text: word, chain: [youId, themId] };
+    }
+
+    const meet = meetingPoint(youId, themId);
+    if (meet && meet.A && meet.B) {
+      return {
+        kind: 'blood',
+        text: relationshipLabel(meet.m, meet.n, people.get(themId)),
+        chain: kinChain(meet, youId, themId),
+        via: meet.via,
+      };
+    }
+
+    /* Married into the family: relate to their spouse instead, and say so.
+       Exactly one hop. Recursing here walks straight into a loop, because
+       each of a childless couple reaches the other through the other. */
+    let best = null;
+    for (const s of new Set(people.get(themId)?.spouses || [])) {
+      if (s === youId) continue;                 // handled above as a spouse
+      const m = meetingPoint(youId, s);
+      if (!m || !m.A || !m.B) continue;
+      if (!best || m.m + m.n < best.m + best.n) best = { ...m, spouse: s };
+    }
+    if (best) {
+      return {
+        kind: 'married-in',
+        text: `married to ${relationshipLabel(best.m, best.n, people.get(best.spouse))}`,
+        chain: kinChain(best, youId, best.spouse).concat(themId),
+      };
+    }
+    return null;
+  }
+
   /* --- photos ---------------------------------------------------------
      Each photo is its own encrypted file, fetched only when someone who has
      one comes on screen. They share one salt, so the expensive PBKDF2 step
@@ -213,10 +404,13 @@ function boot(DATA, PASSPHRASE) {
     if (b && d && (d.mo < b.mo || (d.mo === b.mo && (d.da ?? 31) < (b.da ?? 1)))) age -= 1;
     return age;
   };
+  /* Three states, not two. "We know he died" and "we know when he died" are
+     different facts, and 59 bare DEAT records mean the difference is real:
+     a question mark is the honest character for a death nobody has dated. */
   const yearsOf = p => {
     const b = p.b?.y, d = p.d?.y;
     if (b && d) return `${b}–${d}`;
-    if (b) return p.dead ? `b. ${b}` : `b. ${b}`;
+    if (b) return p.dead ? `${b}–?` : `b. ${b}`;
     if (d) return `d. ${d}`;
     return p.dead ? '—' : '';
   };
@@ -231,12 +425,22 @@ function boot(DATA, PASSPHRASE) {
   const NW = 170, NH = 54, ROW = 146, GAP_X = 16;
   // Three up and two down keeps every card readable without panning; click
   // anyone at the edge to walk further in that direction.
-  const UP = 3, DOWN = 2;
+  //
+  // On a phone three generations up is eight ancestor slots — about 1,490px
+  // of cards into roughly 335px of screen. fitView's floor then pinned the
+  // scale at 0.52 and rendered 12.5px names at 6.5px, with both edges running
+  // off. Two up still measured 744px and clipped six nodes of eleven; one up
+  // and one down is the widest that fits a phone at a legible size. The panel
+  // lists every parent, child and sibling as a chip regardless, and tapping
+  // anyone at the edge walks the tree further in that direction.
+  const narrow = () => innerWidth <= 720;
+  const UP = () => narrow() ? 1 : 3;
+  const DOWN = () => narrow() ? 1 : 2;
 
   /* Width a subtree needs, so siblings never collide. */
   function upWidth(id, g, seen) {
     const p = people.get(id);
-    if (!p || g >= UP || seen.has(id)) return NW + GAP_X;
+    if (!p || g >= UP() || seen.has(id)) return NW + GAP_X;
     seen.add(id);
     const par = [...new Set(p.parents)].slice(0, 2);
     if (!par.length) return NW + GAP_X;
@@ -244,7 +448,7 @@ function boot(DATA, PASSPHRASE) {
   }
   function downWidth(id, g, seen) {
     const p = people.get(id);
-    if (!p || g >= DOWN || seen.has(id)) return NW + GAP_X;
+    if (!p || g >= DOWN() || seen.has(id)) return NW + GAP_X;
     seen.add(id);
     const kids = [...new Set(p.kids)];
     if (!kids.length) return NW + GAP_X;
@@ -259,7 +463,7 @@ function boot(DATA, PASSPHRASE) {
     nodes.set(rootId, { p: root, x: 0, y: 0, gen: 0 });
 
     (function up(id, x, g, seen) {
-      if (g >= UP) return;
+      if (g >= UP()) return;
       const p = people.get(id);
       const par = [...new Set(p.parents)].filter(v => !seen.has(v)).slice(0, 2);
       if (!par.length) return;
@@ -276,7 +480,7 @@ function boot(DATA, PASSPHRASE) {
     })(rootId, 0, 0, new Set([rootId]));
 
     (function down(id, x, g, seen) {
-      if (g >= DOWN) return;
+      if (g >= DOWN()) return;
       const p = people.get(id);
       const kids = [...new Set(p.kids)].filter(v => !seen.has(v));
       if (!kids.length) return;
@@ -306,6 +510,7 @@ function boot(DATA, PASSPHRASE) {
   /* ───── rendering ───── */
   const svg = $('#tree'), gLinks = $('#links'), gNodes = $('#nodes'), viewport = $('#viewport');
   const panel = $('#panel'), panelBody = $('#panel-body');
+  let currentPanelId = null;        // so "who are you" can redraw in place
   let focusId = DATA.root, view = { x: 0, y: 0, k: 1 }, current = new Map();
 
   const el = (tag, attrs = {}) => {
@@ -416,6 +621,22 @@ function boot(DATA, PASSPHRASE) {
       yr.textContent = yearsOf(p) || (p.dead ? '' : 'living');
       g.append(yr);
 
+      /* A mark for anyone the research worklist has something to say about,
+         so the log is discoverable while browsing rather than only after
+         opening a person. 87 of 1,007 carry one, which is sparse enough to
+         read as a signal instead of decoration. */
+      if (p.rs?.length) {
+        const dot = el('circle', {
+          class: 'res-dot', cx: NW / 2 - 11, cy: -NH / 2 + 11, r: 3.2,
+        });
+        const dotTitle = el('title');
+        dotTitle.textContent = p.rs.length === 1
+          ? '1 entry in the research log'
+          : `${p.rs.length} entries in the research log`;
+        dot.append(dotTitle);
+        g.append(dot);
+      }
+
       const title = el('title');
       title.textContent = `${p.n}${yearsOf(p) ? ' · ' + yearsOf(p) : ''}`;
       g.append(title);
@@ -486,8 +707,11 @@ function boot(DATA, PASSPHRASE) {
     const minX = Math.min(...xs) - NW / 2, maxX = Math.max(...xs) + NW / 2;
     const minY = Math.min(...ys) - NH / 2, maxY = Math.max(...ys) + NH / 2;
 
-    // Never shrink below readable; the user can pan to reach the rest.
-    const k = Math.min(1.05, Math.max(0.52, Math.min(availW / (maxX - minX), availH / (maxY - minY))));
+    // Never shrink below readable; the user can pan to reach the rest. On a
+    // phone "readable" is a higher bar, not a lower one — 0.52 there meant
+    // 6.5px names — and with UP/DOWN reduced the tree now fits at full size.
+    const floor = sheet ? 0.78 : 0.52;
+    const k = Math.min(1.05, Math.max(floor, Math.min(availW / (maxX - minX), availH / (maxY - minY))));
     // Centre the focus person horizontally in the free area, not the whole box.
     // Centre the whole tree when it fits; once it is wider than the space,
     // keep the person in focus centred instead and let the edges run off.
@@ -518,16 +742,64 @@ function boot(DATA, PASSPHRASE) {
   }
 
   let drag = null;
+  /* Pinch to zoom. The document sets maximum-scale=1 and the stage sets
+     touch-action:none, so the browser's own pinch is unavailable here — which
+     left a phone with no way to zoom at all except two 32px buttons. Track the
+     pointers ourselves and scale about the midpoint between the fingers. */
+  const pointers = new Map();
+  let pinch = null;
+
+  const spread = () => {
+    const [a, b] = [...pointers.values()];
+    return {
+      d: Math.hypot(a.x - b.x, a.y - b.y),
+      mx: (a.x + b.x) / 2,
+      my: (a.y + b.y) / 2,
+    };
+  };
+
   svg.addEventListener('pointerdown', e => {
     if (e.target.closest('.node')) return;
-    drag = { x: e.clientX - view.x, y: e.clientY - view.y };
-    svg.classList.add('dragging'); svg.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Capture is an optimisation, not a requirement: it throws if the pointer
+    // is already gone, and letting that escape would abort the gesture setup
+    // below and leave pinch dead.
+    try { svg.setPointerCapture(e.pointerId); } catch {}
+    if (pointers.size === 2) {
+      drag = null;
+      svg.classList.remove('dragging');
+      const s = spread();
+      pinch = { d0: s.d, k0: view.k, mx: s.mx, my: s.my };
+    } else if (pointers.size === 1) {
+      drag = { x: e.clientX - view.x, y: e.clientY - view.y };
+      svg.classList.add('dragging');
+    }
   });
+
   svg.addEventListener('pointermove', e => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size === 2) {
+      const s = spread();
+      if (!s.d || !pinch.d0) return;
+      const k = Math.min(2.6, Math.max(0.18, pinch.k0 * (s.d / pinch.d0)));
+      const r = svg.getBoundingClientRect();
+      const ax = pinch.mx - r.left, ay = pinch.my - r.top;
+      // Keep the point between the fingers fixed on screen as the scale moves.
+      view.x = ax - (ax - view.x) * (k / view.k);
+      view.y = ay - (ay - view.y) * (k / view.k);
+      view.k = k;
+      applyView();
+      return;
+    }
     if (!drag) return;
     view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; applyView();
   });
-  const endDrag = () => { drag = null; svg.classList.remove('dragging'); };
+
+  const endDrag = e => {
+    if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) { drag = null; svg.classList.remove('dragging'); }
+  };
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
 
@@ -568,11 +840,53 @@ function boot(DATA, PASSPHRASE) {
       }).join('');
   }
 
+  /* Where a fact came from, in a sentence rather than a rating. QUAY is a
+     number between 0 and 3 in the file; nobody outside genealogy knows that,
+     so it becomes the difference between "from" and "not verified". */
+  function provenance(e) {
+    if (!e?.s?.length) return '';
+    return e.s.map(c => {
+      const q = c.q ?? 3;
+      const lead = q >= 3 ? 'From'
+                 : q === 2 ? 'From'
+                 : 'Unverified —';
+      const tail = q === 2 ? ', which does not entirely agree' : '';
+      return `<div class="p-cite"><span class="p-cite-mark">&#9670;</span>` +
+             `<span>${esc(lead)} ${esc(c.t)}${esc(tail)}.` +
+             (c.g ? `<span class="p-cite-detail">${esc(c.g)}</span>` : '') +
+             `</span></div>`;
+    }).join('');
+  }
+
+  // How many of this person's great-grandparents the file has never found.
+  function missingGreats(id) {
+    let slots = [id];
+    for (let g = 0; g < 3; g++) {
+      const next = [];
+      for (const x of slots) {
+        const par = [...new Set(people.get(x)?.parents || [])];
+        next.push(par[0], par[1]);                 // two slots per person, always
+      }
+      slots = next;
+    }
+    const found = slots.filter(x => x !== undefined).length;
+    return { found, total: 8 };
+  }
+
   function showPanel(id) {
     const p = people.get(id); if (!p) return;
+    currentPanelId = id;
     const colour = colourOf(p);
-    const ev = (label, e) => e ? `<div class="p-row"><span class="k">${label}</span><span>` +
-      `${esc(e.d || e.y || '')}${e.p ? `<br><span style="color:var(--dimmer)">${esc(e.p)}</span>` : ''}</span></div>` : '';
+    const ev = (label, e, fallback = '') => {
+      if (!e) return fallback ? `<div class="p-row"><span class="k">${label}</span>` +
+        `<span class="p-unknown">${esc(fallback)}</span></div>` : '';
+      // A bare DEAT asserts the death and dates nothing. Say exactly that.
+      const value = e.d || e.y || '';
+      const body = value ? esc(value) : `<span class="p-unknown">date not recorded</span>`;
+      return `<div class="p-row"><span class="k">${label}</span><span>${body}` +
+        (e.p ? `<span class="p-place">${esc(e.p)}</span>` : '') +
+        provenance(e) + `</span></div>`;
+    };
 
     const parts = [];
     parts.push(`<div class="p-mono" style="border-color:${colour};color:${colour}" data-face="${id}">` +
@@ -582,24 +896,100 @@ function boot(DATA, PASSPHRASE) {
     parts.push(`<div class="p-life">${esc(life || (p.dead ? 'dates unknown' : 'living'))}` +
       (ageOf(p) !== null ? ` &middot; ${ageOf(p)} years` : '') + `</div>`);
 
-    const events = ev('Born', p.b) + ev('Died', p.d) + ev('Buried', p.u) +
-      (p.o ? `<div class="p-row"><span class="k">Work</span><span>${esc(p.o)}</span></div>` : '');
+    /* ── where the reader fits ──
+       First thing after the name, because it is the question they came with. */
+    const rel = relationshipTo(youId, id);
+    if (youId !== null && people.has(youId)) {
+      if (rel && rel.kind !== 'self') {
+        const chain = rel.chain.length <= 7
+          ? `<div class="p-chain">` + rel.chain.map((x, k) =>
+              `<span class="p-chain-step${k === 0 ? ' is-you' : ''}" data-go="${x}">` +
+              `${k === 0 ? 'you' : esc(shortName(people.get(x)))}</span>`).join('<i>&rarr;</i>') +
+            `</div>` : '';
+        parts.push(`<div class="p-rel"><span class="p-rel-word">${esc(rel.text)}</span>${chain}</div>`);
+      } else if (rel?.kind === 'self') {
+        parts.push(`<div class="p-rel is-self"><span class="p-rel-word">this is you</span></div>`);
+      } else {
+        parts.push(`<div class="p-rel is-none"><span class="p-rel-word">no recorded connection to you</span>` +
+          `<div class="p-chain-note">The file does not link your line to theirs &mdash; yet.</div></div>`);
+      }
+    }
+
+    const events = ev('Born', p.b, p.dead || p.b ? '' : 'no birth record') +
+      ev('Died', p.d, p.dead ? '' : '') + ev('Buried', p.u) +
+      (p.o ? `<div class="p-row"><span class="k">Work</span><span>${esc(p.o)}</span></div>` : '') +
+      provenance({ s: p.src });
     if (events) parts.push(`<div class="p-sec"><h3>Life</h3>${events}</div>`);
 
     if (p.alt?.length) parts.push(`<div class="p-sec"><h3>Records disagree</h3>` +
       p.alt.map(a => `<div class="p-alt">${esc(a)}</div>`).join('') + `</div>`);
 
+    /* ── the story, before the chip rows ──
+       44 people in this file carry a note and they are the best writing in it.
+       Burying them under four rows of chips was hiding the point. */
+    if (p.no?.length) parts.push(`<div class="p-sec"><h3>Their story</h3>` +
+      p.no.map(n => `<p class="p-note">${esc(n)}</p>`).join('') + `</div>`);
+
     const par = [...new Set(p.parents)], sp = [...new Set(p.spouses)], kd = [...new Set(p.kids)];
     if (par.length) parts.push(`<div class="p-sec"><h3>Parents</h3><div class="p-people">${chipRow(par)}</div></div>`);
-    if (sp.length)  parts.push(`<div class="p-sec"><h3>Married</h3><div class="p-people">${chipRow(sp)}</div></div>`);
+
+    /* ── marriages, with the date the file has always held ── */
+    if (sp.length) {
+      const rows = sp.map(s => {
+        const q = people.get(s); if (!q) return '';
+        const m = marriages.get(pairKey(id, s));
+        const when = m?.ev ? (m.ev.d || m.ev.y || '') : '';
+        return `<div class="p-marr">` +
+          `<button class="chip" data-go="${s}">${esc(shortName(q))}` +
+            (q.b?.y ? `<span class="cy">${q.b.y}</span>` : '') + `</button>` +
+          (when ? `<div class="p-marr-when">Married ${esc(when)}` +
+                  (m.divorced ? ` &middot; later divorced` : '') + `</div>` : '') +
+          (m?.ev?.p ? `<div class="p-place">${esc(m.ev.p)}</div>` : '') +
+          (!when && m?.divorced ? `<div class="p-marr-when">Divorced</div>` : '') +
+          provenance(m?.ev) + `</div>`;
+      }).join('');
+      parts.push(`<div class="p-sec"><h3>Married</h3>${rows}</div>`);
+    }
+
     if (kd.length)  parts.push(`<div class="p-sec"><h3>Children · ${kd.length}</h3><div class="p-people">${chipRow(kd)}</div></div>`);
 
     const sibs = new Set();
     for (const parent of par) for (const s of people.get(parent)?.kids || []) if (s !== id) sibs.add(s);
     if (sibs.size) parts.push(`<div class="p-sec"><h3>Siblings · ${sibs.size}</h3><div class="p-people">${chipRow(sibs)}</div></div>`);
 
-    if (p.no?.length) parts.push(`<div class="p-sec"><h3>Notes</h3>` +
-      p.no.map(n => `<p class="p-note">${esc(n)}</p>`).join('') + `</div>`);
+    /* ── what nobody has found ──
+       A gap stated plainly is an invitation; a blank space is just a blank. */
+    const gaps = [];
+    const they = p.x === 'M' ? 'his' : p.x === 'F' ? 'her' : 'their';
+    if (!par.length) gaps.push(`Nobody has found ${they} parents.`);
+    else {
+      const { found, total } = missingGreats(id);
+      const lost = total - found;
+      if (lost === total) gaps.push(`None of ${they} ${total} great-grandparents have been found.`);
+      else if (lost) gaps.push(
+        `${lost} of ${they} ${total} great-grandparents ` +
+        `${lost === 1 ? 'has' : 'have'} never been found.`);
+    }
+    if (p.dead && !p.d?.y) gaps.push(`The file records that ${they === 'their' ? 'they' : they === 'his' ? 'he' : 'she'} died, but not when.`);
+    if (gaps.length) parts.push(`<div class="p-sec p-gaps"><h3>Still unknown</h3>` +
+      gaps.map(t => `<p class="p-gap">${esc(t)}</p>`).join('') + `</div>`);
+
+    /* ── the research log, finally attached to the people it is about ──
+       The worklist is the best writing in this project and it lived behind a
+       nav link, so a reader looking at Johann Friedrich Fandry had no way to
+       learn that his death date is the one open conflict in the file. */
+    if (p.rs?.length) {
+      const seenSec = new Set();
+      parts.push(`<div class="p-sec p-research">` +
+        `<h3>In the research log &middot; ${p.rs.length}</h3>` +
+        p.rs.map(e => {
+          const context = e.c && !seenSec.has(e.c) && seenSec.add(e.c)
+            ? `<span class="p-res-sec">${esc(e.c)}</span>` : '';
+          return `<a class="p-res" href="/research/#${encodeURIComponent(e.a)}">` +
+                 `<span class="p-res-mark">${e.k === 'task' ? '?' : '&#10003;'}</span>` +
+                 `<span><span class="p-res-title">${esc(e.t)}</span>${context}</span></a>`;
+        }).join('') + `</div>`);
+    }
 
     panelBody.innerHTML = parts.join('');
     if (hasPhoto(id)) {
@@ -625,10 +1015,29 @@ function boot(DATA, PASSPHRASE) {
   const index = DATA.people.map(p => ({ i: p.i, t: (p.n + ' ' + (p.b?.y || '')).toLowerCase(), p }));
   let cursor = -1;
 
+  /* Match every word, anywhere, rather than one unbroken run of characters.
+     Most people in this file carry a middle name, so a contiguous search for
+     "Margaret Kostka" could never find "Margaret Mary Kostka" — and the hits
+     came back in file order, which put Thomas Ervin Fandre above the Ervin
+     Fandre you asked for. Rank instead: whole name first, then a word that
+     starts with what you typed, then the rest. */
+  function scoreHit(r, q, words) {
+    if (r.t.startsWith(q)) return 0;
+    if (r.t.includes(q)) return 1;
+    const starts = words.filter(w => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(r.t)).length;
+    return starts === words.length ? 2 : 3;
+  }
+
   function runSearch() {
     const q = search.value.trim().toLowerCase();
     if (q.length < 2) { results.hidden = true; return; }
-    const hits = index.filter(r => r.t.includes(q)).slice(0, 40);
+    const words = q.split(/\s+/).filter(Boolean);
+    const hits = index
+      .filter(r => words.every(w => r.t.includes(w)))
+      .map(r => ({ r, s: scoreHit(r, q, words) }))
+      .sort((a, b) => a.s - b.s)
+      .slice(0, 40)
+      .map(x => x.r);
     cursor = -1;
     if (!hits.length) {
       results.innerHTML = `<div class="results-empty">nobody by that name</div>`;
@@ -671,13 +1080,89 @@ function boot(DATA, PASSPHRASE) {
       cursor = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
       items.forEach((it, n) => it.setAttribute('aria-selected', n === cursor));
       items[cursor].scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && cursor >= 0) {
-      e.preventDefault(); items[cursor].click();
+    } else if (e.key === 'Enter' && items.length) {
+      // Enter used to do nothing unless you had arrowed down first, so typing
+      // a full name and pressing return looked broken. Take the top hit.
+      e.preventDefault(); items[cursor >= 0 ? cursor : 0].click();
     } else if (e.key === 'Escape') { results.hidden = true; search.blur(); }
   });
   document.addEventListener('click', e => {
     if (!e.target.closest('.search-wrap')) results.hidden = true;
   });
+
+  /* ───── "who are you" ─────────────────────────────────────────────────
+     The reader names themselves once. Everything downstream — the whole
+     relationship line in the panel — hangs off this one id. */
+  const whoami = $('#whoami'), whoQ = $('#whoami-q'), whoR = $('#whoami-results');
+  const ASKED_KEY = 'fandre.tree.asked';
+
+  // What makes one of 86 Fandres tell apart from the next: years, and parents.
+  function whoHint(p) {
+    const par = [...new Set(p.parents)].map(x => people.get(x)).filter(Boolean);
+    if (par.length) {
+      const word = p.x === 'M' ? 'son' : p.x === 'F' ? 'daughter' : 'child';
+      return `${word} of ${par.map(q => shortName(q)).join(' and ')}`;
+    }
+    const kids = new Set(p.kids).size;
+    if (kids) return `${kids} ${kids === 1 ? 'child' : 'children'} in the tree`;
+    return p.s ? `${p.s} line` : '';
+  }
+
+  function renderWho() {
+    const q = whoQ.value.trim().toLowerCase();
+    if (q.length < 2) {
+      whoR.innerHTML = `<p class="whoami-empty">Start typing your name.</p>`;
+      return;
+    }
+    const words = q.split(/\s+/).filter(Boolean);
+    const hits = index
+      .filter(r => words.every(w => r.t.includes(w)))
+      .map(r => ({ r, s: scoreHit(r, q, words) }))
+      .sort((a, b) => a.s - b.s)
+      .slice(0, 24)
+      .map(x => x.r);
+    whoR.innerHTML = hits.length ? hits.map(h => {
+      const p = h.p;
+      return `<button class="whoami-hit" data-you="${h.i}" role="option">` +
+        `<span class="rdot" style="background:${colourOf(p)}22;color:${colourOf(p)}">` +
+        `${esc(initials(p))}</span>` +
+        `<span class="whoami-hit-main"><span class="whoami-hit-name">${esc(p.n)}</span>` +
+        `<span class="whoami-hit-sub">${esc(whoHint(p))}</span></span>` +
+        `<span class="whoami-hit-yr">${esc(yearsOf(p))}</span></button>`;
+    }).join('') : `<p class="whoami-empty">Nobody by that name in the tree.</p>`;
+  }
+
+  function openWho() {
+    whoami.hidden = false;
+    whoQ.value = '';
+    renderWho();
+    $('#whoami-clear').hidden = youId === null;
+    try { localStorage.setItem(ASKED_KEY, '1'); } catch {}
+    setTimeout(() => whoQ.focus(), 60);
+  }
+  function closeWho() { whoami.hidden = true; }
+
+  whoQ.addEventListener('input', renderWho);
+  whoQ.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeWho(); }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      whoR.querySelector('[data-you]')?.click();
+    }
+  });
+  whoR.addEventListener('click', e => {
+    const b = e.target.closest('[data-you]');
+    if (!b) return;
+    const id = +b.dataset.you;
+    setYou(id);
+    closeWho();
+    goTo(id);
+  });
+  $('#btn-you').onclick = openWho;
+  $('#whoami-close').onclick = closeWho;
+  $('#whoami-skip').onclick = closeWho;
+  $('#whoami-clear').onclick = () => { setYou(null); closeWho(); };
+  whoami.addEventListener('click', e => { if (e.target === whoami) closeWho(); });
 
   /* ───── legend ───── */
   function updateLegend(nodes) {
@@ -783,9 +1268,43 @@ function boot(DATA, PASSPHRASE) {
 
   /* ───── go ───── */
   search.placeholder = `Search ${DATA.counts.people.toLocaleString()} people…`;
-  render(DATA.root, false);
-  if (innerWidth > 720) showPanel(DATA.root);
+  updateYouButton();
+
+  /* The research page links back here by name — /tree/?who=Gustav+H.+Fandre.
+     By name rather than by id, because the numeric ids are export order and
+     move whenever the GEDCOM is re-exported. */
+  function fromQuery() {
+    const asked = new URLSearchParams(location.search).get('who');
+    if (!asked) return null;
+    const want = asked.trim().toLowerCase();
+    let loose = null;
+    for (const p of people.values()) {
+      const name = (p.n || '').toLowerCase();
+      if (name === want) return p.i;
+      if (loose === null && name.includes(want)) loose = p.i;
+    }
+    return loose;
+  }
+
+  // Open on whoever the link asked for, else the reader if they have said
+  // who they are, else whoever the file starts with — the old behaviour.
+  const asked = fromQuery();
+  const start = asked !== null ? asked
+              : youId !== null && people.has(youId) ? youId
+              : DATA.root;
+  render(start, false);
+  // The panel is the only surface with a name, dates and a story on it. It
+  // used to be suppressed below 720px, so a phone's first screen was six
+  // unlabelled cards; it is a bottom sheet there and fitView allows for it.
+  showPanel(start);
   centre(true);
-  setTimeout(() => { render(DATA.root, true); centre(); }, 120);
+  setTimeout(() => { render(start, true); centre(); }, 120);
   setTimeout(() => $('#hint')?.classList.add('gone'), 9000);
+
+  // First visit, nobody named yet: ask once. Never ask again after that,
+  // whether they answered or not — and never over the top of a person the
+  // reader followed a link to see.
+  let alreadyAsked = false;
+  try { alreadyAsked = !!localStorage.getItem(ASKED_KEY); } catch {}
+  if (youId === null && !alreadyAsked && asked === null) setTimeout(openWho, 900);
 }

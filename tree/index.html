@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="tree.css?v=64e284ea" />
+  <link rel="stylesheet" href="tree.css?v=b49872da" />
 </head>
 <body>
 
@@ -68,6 +68,8 @@
     </div>
 
     <div class="bar-actions">
+      <button id="btn-you" class="ghost ghost-you"
+              title="Say who you are, and everyone is placed relative to you">Who are you?</button>
       <button id="btn-journey" class="ghost" title="Walk the line back to 1668">
         Walk the line
       </button>
@@ -118,24 +120,49 @@
   <div class="legend" id="legend"></div>
 </main>
 
+<!-- ─────────────  who is reading  ───────────── -->
+<div id="whoami" class="modal" hidden>
+  <div class="modal-card whoami-card">
+    <button id="whoami-close" class="panel-close" aria-label="Close">&times;</button>
+    <h2>Who are you?</h2>
+    <p class="whoami-sub">Find yourself, and everyone else in the tree is placed
+      relative to you &mdash; <em>your great-aunt</em>, <em>your second cousin,
+      once removed</em>. Kept on this device only.</p>
+    <input id="whoami-q" type="search" placeholder="type your name"
+           autocomplete="off" spellcheck="false" aria-label="Find yourself" />
+    <div id="whoami-results" class="whoami-results" role="listbox"></div>
+    <div class="whoami-foot">
+      <button id="whoami-skip" class="ghost">Not now</button>
+      <button id="whoami-clear" class="ghost" hidden>Forget me</button>
+    </div>
+  </div>
+</div>
+
 <!-- ─────────────  help  ───────────── -->
 <div id="help" class="modal" hidden>
   <div class="modal-card">
     <button id="help-close" class="panel-close" aria-label="Close">&times;</button>
-    <h2>Four ways to look</h2>
+    <h2>Start by saying who you are</h2>
+    <p><b>Who are you?</b> in the top bar finds you in the tree. After that every
+      person you open is placed against you &mdash; <em>your great-aunt</em>,
+      <em>your second cousin, once removed</em> &mdash; with the line of descent
+      that connects you spelled out underneath. It is kept on your own device and
+      sent nowhere. About two thirds of the file connects to any one person; where
+      it does not, the page says so rather than guessing.</p>
+
+    <h2>Three ways to look</h2>
     <p>The buttons along the bottom change the whole view. Keys <kbd>1</kbd>
-      to <kbd>4</kbd> do the same thing.</p>
+      to <kbd>3</kbd> do the same thing.</p>
     <dl class="keys">
       <dt>Tree</dt><dd>one person with their ancestors above and children below &mdash; the view for following a line</dd>
       <dt>Fan</dt><dd>every ancestor of one person in a single wheel. Each empty wedge is somebody nobody has found yet, and the rings are wider where more is known</dd>
-      <dt>Timeline</dt><dd>every life in the file drawn against every other, 1668 to today. The glow underneath is how many of the family were alive in each year</dd>
-      <dt>Cosmos</dt><dd>all 1,007 people at once. Distance from the centre is the year a person was born, so the family spreads outward through time; hover anyone to light their line back to the beginning</dd>
+      <dt>Timeline</dt><dd>the 525 people with a known birth year, drawn against each other, 1668 to today. The glow underneath is how many of the family were alive in each year</dd>
     </dl>
 
     <h2>Getting around</h2>
     <dl class="keys">
       <dt>Click anyone</dt><dd>opens them &mdash; in the tree, it also re-centres</dd>
-      <dt>Drag / scroll</dt><dd>pan and zoom the tree</dd>
+      <dt>Drag / scroll</dt><dd>pan and zoom the tree; pinch to zoom on a phone</dd>
       <dt><kbd>/</kbd></dt><dd>jump to search</dd>
       <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>move to a parent or a child</dd>
       <dt><kbd>Esc</kbd></dt><dd>close a panel, or return to the tree</dd>
@@ -145,14 +172,28 @@
     <p>Ancestors rise above the person in the centre, descendants fall below. A
       gold ring marks whoever is in focus. Colour follows the family name, so you
       can see where the Chereks marry into the Fandres and where the Meirose line
-      comes in from Nebraska.</p>
+      comes in from Nebraska. On a phone the tree shows one generation each way;
+      tap anyone to walk further.</p>
+
+    <h2>How much is actually known</h2>
+    <p>Half of this file is a name and a place in the family and nothing else, so
+      the page tries to be plain about which is which. A fact that was checked
+      against a record carries a small <span style="color:var(--gold)">&#9670;</span>
+      and says where it came from. <em>1880&ndash;?</em> means the file records that
+      someone died but not when. <b>Still unknown</b> at the foot of a person lists
+      what nobody has found yet.</p>
+    <p>A small gold dot in the corner of a card means the
+      <a href="/research/">research worklist</a> has something to say about that
+      person &mdash; a question still open, or a record already pulled. Their
+      panel lists the entries and each one opens the worklist at that exact
+      spot; the worklist links back the same way. 89 of the 1,007 carry one.</p>
     <p>Everything here comes from the GEDCOM your grandfather built. Where two
       records disagreed about a date or a place, both are shown &mdash; look for
       <em>“according to another record”</em>.</p>
   </div>
 </div>
 
-<script src="views.js?v=981e3d22"></script>
-<script src="tree.js?v=af768bed"></script>
+<script src="views.js?v=119664b3"></script>
+<script src="tree.js?v=8d1f55c6"></script>
 </body>
 </html>

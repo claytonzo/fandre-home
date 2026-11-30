@@ -91,8 +91,30 @@ function reveal(html) {
     $('#doc').innerHTML = html;
     $('#app').hidden = false;
     $('#btn-print').onclick = () => print();
+    jumpToAnchor();
   }, reduced ? 0 : 480);
 }
+
+/* The tree deep-links to one entry — /research/#q-the-grassl-dead-end — but
+   the document does not exist until the passphrase decrypts it, so the
+   browser's own fragment scrolling finds nothing and silently gives up.
+   Do it here, once the body is actually in the page. */
+function jumpToAnchor() {
+  const raw = location.hash.slice(1);
+  if (!raw) return;
+  let id;
+  try { id = decodeURIComponent(raw); } catch { id = raw; }
+  // Built by tools/link_research.py, but it still goes into a lookup.
+  if (!/^[a-z0-9-]+$/i.test(id)) return;
+  const target = document.getElementById(id);
+  if (!target) return;
+  target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+  target.classList.add('landed');
+  setTimeout(() => target.classList.remove('landed'), 2800);
+}
+
+// Following a second link while the page is already open.
+addEventListener('hashchange', () => { if (!$('#app').hidden) jumpToAnchor(); });
 
 /* A passphrase remembered from either page opens this one straight away. */
 (async function auto() {
