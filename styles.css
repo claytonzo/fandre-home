@@ -1,18 +1,58 @@
+/* Hallmark · checked: 2026-11-29 · genre: atmospheric (inferred)
+ * built: the project · redesign: polish · v2.0.0 */
+/* Hallmark · waive 2b · the shimmering gold-white wordmark is the site's signature, owner's brand · a polish pass does not restyle identity */
+/* Hallmark · dismissed 62 · the hidden state is a class JS adds while a canvas view is open; visible by default */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-display: 'Bebas Neue', sans-serif;
   --gold:   #C9A84C;
   --gold-l: #E8C97A;
   --dark:   #080604;
   --slate:  #1A1A2E;
+  --ink:    #f3efe6;
+
+  /* every colour the sheet uses, named once */
+  --white: rgb(255,255,255);
+  --white-a03: rgba(255,255,255,0.03);
+  --gold-a07: rgba(201,168,76,0.07);
+  --white-a2: rgba(255,255,255,0.2);
+  --white-a08: rgba(255,255,255,0.08);
+  --gold-a5: rgba(201,168,76,0.5);
+  --black-a5: rgba(0,0,0,0.5);
+  --gold-a1: rgba(201,168,76,0.1);
+  --white-a14: rgba(255,255,255,0.14);
+  --gold-l-a06: rgba(232,201,122,0.06);
+  --c-1a0e06: rgb(26,14,6);
+  --c-2d1a0a: rgb(45,26,10);
+  --c-0f0a07: rgb(15,10,7);
+  --c-060a1a: rgb(6,10,26);
+  --c-0d1530: rgb(13,21,48);
+  --c-060810: rgb(6,8,16);
+  --c-060f09: rgb(6,15,9);
+  --c-0d1f12: rgb(13,31,18);
+  --c-060a07: rgb(6,10,7);
+  --c-3ddc97: rgb(61,220,151);
+  --c-4a9eff: rgb(74,158,255);
+  --white-a3: rgba(255,255,255,0.3);
+  --white-a4: rgba(255,255,255,0.4);
+  --white-a45: rgba(255,255,255,0.45);
+  --white-a15: rgba(255,255,255,0.15);
+  --white-a12: rgba(255,255,255,0.12);
+  --gold-a25: rgba(201,168,76,0.25);
+  --gold-l-a6: rgba(232,201,122,0.6);
+  --c-0c0a06: rgb(12,10,6);
+  --c-1d1810: rgb(29,24,16);
+  --c-080703: rgb(8,7,3);
 }
 
 html, body {
   height: 100%;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-body);
   background: var(--dark);
-  color: #fff;
-  overflow: hidden;
+  color: var(--ink);
+  overflow-x: clip;   /* clip, not hidden: hidden makes the box a scroll container and breaks sticky */
 }
 
 /* ── Backgrounds ── */
@@ -20,8 +60,8 @@ html, body {
   position: fixed;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    linear-gradient(var(--white-a03) 1px, transparent 1px),
+    linear-gradient(90deg, var(--white-a03) 1px, transparent 1px);
   background-size: 60px 60px;
   pointer-events: none;
 }
@@ -30,7 +70,7 @@ html, body {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(ellipse 60% 50% at 50% 60%, rgba(201,168,76,0.07) 0%, transparent 70%);
+    radial-gradient(ellipse 60% 50% at 50% 60%, var(--gold-a07) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -38,7 +78,7 @@ html, body {
 main {
   position: relative;
   z-index: 1;
-  height: 100vh;
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -64,12 +104,12 @@ header {
 }
 
 .family-name {
-  font-family: 'Bebas Neue', sans-serif;
+  font-family: var(--font-display);
   font-size: clamp(4rem, 12vw, 9rem);
   letter-spacing: 0.08em;
   line-height: 1;
   opacity: 0;
-  background: linear-gradient(110deg, #fff 35%, var(--gold-l) 48%, #fff 60%);
+  background: linear-gradient(110deg, var(--white) 35%, var(--gold-l) 48%, var(--white) 60%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -96,7 +136,7 @@ header {
 .family-sub {
   font-size: 0.72rem;
   letter-spacing: 0.2em;
-  color: rgba(255,255,255,0.2);
+  color: var(--white-a2);
   margin-top: 0.4rem;
   opacity: 0;
   animation: fadeUp 0.8s 0.3s forwards;
@@ -118,20 +158,20 @@ header {
   height: 320px;
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid rgba(255,255,255,0.08);
+  border: 1px solid var(--white-a08);
   cursor: pointer;
   transition: transform 0.35s cubic-bezier(0.23,1,0.32,1),
               border-color 0.3s,
               box-shadow 0.35s;
   text-decoration: none;
-  color: #fff;
+  color: var(--ink);
   display: block;
 }
 
 .card:not(.card--soon):hover {
   transform: translateY(-8px) scale(1.02);
-  border-color: rgba(201,168,76,0.5);
-  box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 40px rgba(201,168,76,0.1);
+  border-color: var(--gold-a5);
+  box-shadow: 0 24px 60px var(--black-a5), 0 0 40px var(--gold-a1);
 }
 
 .card--soon {
@@ -154,8 +194,8 @@ header {
   pointer-events: none;
   background: radial-gradient(
     420px circle at var(--shine-x, 50%) var(--shine-y, 50%),
-    rgba(255,255,255,0.14),
-    rgba(232,201,122,0.06) 35%,
+    var(--white-a14),
+    var(--gold-l-a06) 35%,
     transparent 65%
   );
   opacity: 0;
@@ -167,15 +207,15 @@ header {
 .card { transform-style: preserve-3d; will-change: transform; }
 
 .card-bg--lily {
-  background: linear-gradient(145deg, #1a0e06 0%, #2d1a0a 50%, #0f0a07 100%);
+  background: linear-gradient(145deg, var(--c-1a0e06) 0%, var(--c-2d1a0a) 50%, var(--c-0f0a07) 100%);
 }
 
 .card-bg--clay {
-  background: linear-gradient(145deg, #060a1a 0%, #0d1530 50%, #060810 100%);
+  background: linear-gradient(145deg, var(--c-060a1a) 0%, var(--c-0d1530) 50%, var(--c-060810) 100%);
 }
 
 .card-bg--carter {
-  background: linear-gradient(145deg, #060f09 0%, #0d1f12 50%, #060a07 100%);
+  background: linear-gradient(145deg, var(--c-060f09) 0%, var(--c-0d1f12) 50%, var(--c-060a07) 100%);
 }
 
 .card--carter::after {
@@ -183,19 +223,19 @@ header {
   position: absolute;
   bottom: 0; left: 0; right: 0;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #3DDC97, transparent);
+  background: linear-gradient(90deg, transparent, var(--c-3ddc97), transparent);
   opacity: 0;
   transition: opacity 0.3s;
 }
 .card--carter:hover::after { opacity: 1; }
-.card--carter .card-name { color: #3DDC97; }
+.card--carter .card-name { color: var(--c-3ddc97); }
 
 .card--clay::after {
   content: '';
   position: absolute;
   bottom: 0; left: 0; right: 0;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #4A9EFF, transparent);
+  background: linear-gradient(90deg, transparent, var(--c-4a9eff), transparent);
   opacity: 0;
   transition: opacity 0.3s;
 }
@@ -224,11 +264,11 @@ header {
 }
 
 .card--soon .card-tag {
-  color: rgba(255,255,255,0.3);
+  color: var(--white-a3);
 }
 
 .card-name {
-  font-family: 'Bebas Neue', sans-serif;
+  font-family: var(--font-display);
   font-size: 3.8rem;
   letter-spacing: 0.04em;
   line-height: 1;
@@ -236,25 +276,26 @@ header {
 }
 
 .card--lily .card-name  { color: var(--gold-l); }
-.card--clay .card-name  { color: rgba(255,255,255,0.4); }
+.card--clay .card-name  { color: var(--white-a4); }
 
 .card-detail {
   font-size: 0.72rem;
   font-weight: 400;
   line-height: 1.6;
-  color: rgba(255,255,255,0.45);
+  color: var(--white-a45);
 }
 
 .card-arrow {
   margin-top: 1.25rem;
   font-size: 1.1rem;
   color: var(--gold);
-  opacity: 0;
+  opacity: 0.55;
   transform: translateX(-6px);
   transition: opacity 0.25s, transform 0.25s;
 }
 
-.card:not(.card--soon):hover .card-arrow {
+.card:not(.card--soon):hover .card-arrow,
+.card:not(.card--soon):focus-visible .card-arrow {
   opacity: 1;
   transform: translateX(0);
 }
@@ -262,7 +303,7 @@ header {
 .card-lock {
   margin-top: 1.25rem;
   font-size: 1rem;
-  color: rgba(255,255,255,0.15);
+  color: var(--white-a15);
 }
 
 /* Accent line on lily card */
@@ -285,7 +326,7 @@ footer {
   text-align: center;
   font-size: 0.65rem;
   letter-spacing: 0.2em;
-  color: rgba(255,255,255,0.12);
+  color: var(--white-a12);
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -295,12 +336,12 @@ footer {
 .footer-tribute {
   font-size: 0.6rem;
   letter-spacing: 0.15em;
-  color: rgba(201,168,76,0.25);
+  color: var(--gold-a25);
   transition: color 0.4s;
 }
 
 .footer-tribute:hover {
-  color: rgba(232,201,122,0.6);
+  color: var(--gold-l-a6);
 }
 
 /* ── Animations ── */
@@ -311,15 +352,14 @@ footer {
 
 /* ── Responsive ── */
 @media (max-width: 560px) {
-  html, body { overflow: auto; }
-  main { height: auto; min-height: 100vh; padding: 4rem 1.5rem 5rem; }
+  main { min-height: 100svh; padding: 4rem 1.5rem 5rem; }
   .cards { flex-direction: column; align-items: center; }
   .card { width: 100%; max-width: 300px; height: 260px; }
 }
 
 /* ── Family tree card ── */
 .card-bg--tree {
-  background: linear-gradient(145deg, #0c0a06 0%, #1d1810 50%, #080703 100%);
+  background: linear-gradient(145deg, var(--c-0c0a06) 0%, var(--c-1d1810) 50%, var(--c-080703) 100%);
 }
 .card--tree::after {
   content: '';
@@ -333,3 +373,24 @@ footer {
 }
 .card--tree:hover::after { opacity: 1; }
 .card--tree .card-name { color: var(--gold); }
+
+/* ── Keyboard focus, pressed state, reduced motion ── */
+a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--gold-l);
+  outline-offset: 3px;
+}
+.card:focus-visible { border-color: var(--gold-a5); }
+.card:not(.card--soon):active { transform: translateY(-3px) scale(1.005); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* Entrance animations start from opacity 0; with them cut short, end visible. */
+  .family-label, .family-name, .family-sub, .cards, .name-letter, .card-lock { opacity: 1; transform: none; }
+}
+
+.family-name, .card-name { text-wrap: balance; }
